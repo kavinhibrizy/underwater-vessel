@@ -8,10 +8,12 @@ import numpy as np, torch, lightgbm as lgb
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vn
 from nnlib import prep, Net, predict
+WORK = os.environ.get('VESSEL_WORK', '/tmp/work')  # caches, models and predictions
+DATA = os.environ.get('VESSEL_DATA', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'data'))  # competition files
 
 ap = argparse.ArgumentParser()
 ap.add_argument('gbm'); ap.add_argument('nn'); ap.add_argument('--folds', default='0,1')
-ap.add_argument('--pool', default='/tmp/work/cache/bg_pool.npz')
+ap.add_argument('--pool', default=f'{WORK}/cache/bg_pool.npz')
 ap.add_argument('--p_zero', type=float, default=0.5); ap.add_argument('--lo', type=float, default=-30); ap.add_argument('--hi', type=float, default=10)
 ap.add_argument('--refs', default=None); ap.add_argument('--p_param', type=float, default=1.0)
 ap.add_argument('--drop', default='median_db,level_mean_db')
@@ -29,8 +31,8 @@ for k in [int(v) for v in a.folds.split(',')]:
     Xv, yv, *_ = vn.generate(PX, PS, 20000, np.random.default_rng(999 + k), stations=va_st, ref_idx=va_refs,
                              p_zero=a.p_zero, lo=a.lo, hi=a.hi, refs=refs, ref_group=ref_group, p_param=a.p_param)
     F, names = vn.features(Xv); keep = [i for i, n in enumerate(names) if n not in a.drop.split(',')]
-    g = np.clip(lgb.Booster(model_file=f'/tmp/work/models/{a.gbm}_f{k}.txt').predict(F[:, keep]), 0, 1)
-    m = Net(); m.load_state_dict(torch.load(f'/tmp/work/models/{a.nn}_f{k}.pt')); n = predict(m, prep(Xv))
+    g = np.clip(lgb.Booster(model_file=f'{WORK}/models/{a.gbm}_f{k}.txt').predict(F[:, keep]), 0, 1)
+    m = Net(); m.load_state_dict(torch.load(f'{WORK}/models/{a.nn}_f{k}.pt')); n = predict(m, prep(Xv))
     allp['gbm'].append(g); allp['nn'].append(n); allp['phys'].append(np.clip(F[:, names.index('phys_share_q20')], 0, 1)); ally.append(yv)
     r = lambda p: float(np.sqrt(np.mean((p - yv) ** 2)))
     print(f'fold {k}: const0.1 {r(np.full_like(yv, .1)):.4f} phys {r(allp["phys"][-1]):.4f} gbm {r(g):.4f} nn {r(n):.4f} '

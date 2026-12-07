@@ -1,0 +1,104 @@
+% Compile with pdfLaTeX (Overleaf: New Project > Upload Project). Figures go in figures/.
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{mathptmx}
+\usepackage[hmargin=30mm,vmargin=28mm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{float}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\setlength{\emergencystretch}{1em}
+
+\title{\fontsize{18}{21}\selectfont\textbf{Estimating added vessel energy in South African band-level acoustics\\with simulation-trained models}}
+\author{Don Ridwan\\\small Zindi: \texttt{rcahyadi}}
+\date{}
+
+\begin{document}
+\raggedright
+\maketitle
+
+\begin{abstract}
+We estimate the fraction of a 15-minute, 25-band window's acoustic energy that comes from an added vessel passage, using only unlabelled South African band levels and public vessel recordings. Because no labels exist, we build labelled training data by mixing passages into real South African background windows in linear energy, exactly as the challenge test was constructed, and train a gradient-boosted model and a small convolutional network. Validation holds out whole stations. On held-out stations a model trained on smooth simulated passages reaches RMSE 0.138 against 0.255 for the constant benchmark and 0.176 for a received-energy (floor-based) baseline, and scores 0.787 on the public leaderboard (benchmark 0.754). Single recorded VTUAD clips labelled by window energy overshoot badly (0.696), but stitching consecutive clips into passages, placing one to three per window and labelling the per-minute share gives our best single model (0.803); a fixed average of the two simulator families scores 0.810. Test windows are far burstier than the released archive, and we show how this decides which simulator transfers. We also apply the model to unmodified South African windows and map station-level median predictions, which we treat as a relative proxy, not calibrated vessel pressure.
+\end{abstract}
+
+\section*{Research question}
+Can a model trained only on simulated mixtures recover how much of a window's received energy was added by a vessel passage, when the background comes from a station and recorder it has never seen? An acoustic researcher could use such an estimate to separate vessel contributions from total sound in long, unlabelled third-octave archives, where audio is unavailable and AIS does not confirm audibility.
+
+\section*{Data and method}
+\textbf{South African backgrounds.} We use the released 10-station archive (1{,}715{,}779 minute rows). We keep the 25 common deci-decade bands (31.6--7943 Hz), treat rows with \texttt{dur}$<$55~s as missing, round export timestamps to the minute and cut each recorder's series into 15-minute windows (5-minute stride, $\ge$11 valid minutes, at most 30{,}000 windows per recorder). For one duty-cycled recorder (Fish Hoek, 5 min on/5 min off) windows are built from consecutive observations. The pool holds 200{,}104 windows from 17 recorder deployments.
+
+\textbf{Vessel passages.} We use VTUAD v1.3.2 (CC BY 4.0, doi:10.5281/zenodo.23037895), the organisers' passage source: the vessel clips of the \emph{strict} scenario (ONC Strait of Georgia hydrophones, 32~kHz), read directly from the split ZIP64 archive. 487 clips from 172 hulls (11 vessel types, mostly tugs and cargo) were converted with the starter notebook's \texttt{minute\_band\_power} (2~s Hann segments, one-sided PSD, band integration, linear minute averages); our NumPy re-implementation matches SciPy to $10^{-13}$. Clips last 2--24 minutes (median 3). Consecutive clips of one hull are treated as segments of one passage and can be stitched, with short gaps. As a complement we use a parametric passage simulator: a class-dependent source spectrum (large, medium, small craft, stationary), spherical-to-cylindrical spreading with Thorp absorption, a range-dependent low-frequency (Lloyd mirror) cut, and a closest-point-of-approach trajectory with random speed, CPA distance and timing (partly outside the window). Each reference is also given a random smooth channel response (spectral tilt and ripple).
+
+\textbf{Mixing and labels.} For each training window we draw a background (stations sampled uniformly), drop whole minutes to reproduce the test format (about half the windows miss one minute), and with probability $1-p_0$ add a passage scaled so that the added-to-background energy ratio over observed cells is $R\sim\mathcal{U}(R_{lo},R_{hi})$~dB. The label is
+\[ s=\frac{\sum_{m,b} A_{mb}}{\sum_{m,b} (B_{mb}+A_{mb})},\]
+summed over observed minute--band cells in linear energy. Backgrounds may contain natural vessels; they are labelled 0, as in the test.
+
+\textbf{Label prior.} The organisers' constant benchmark (0.1 everywhere) scores RMSE 0.246, i.e.\ $\mathbb{E}[(s-0.1)^2]\approx0.061$. Our first prior ($p_0=0.35$, $R\in[-25,15]$~dB) implies 0.139, so we also use $p_0=0.5$, $R\in[-30,10]$~dB (implied 0.065). We use this public number as the only constraint on the prior: for every simulator variant we pick the gain range so that the implied $\mathbb{E}[(s-0.1)^2]$ is close to 0.061 (Table~2). This is a property of the published benchmark, not of any test input.
+
+\textbf{Models.} (i) LightGBM on 302 fixed per-window features: received-energy floor estimates, band quantiles relative to the window median, per-minute broadband and low/mid/high band-group dynamics (range, jumps, smoothness, lag-1 autocorrelation, sorted profiles), band--broadband co-movement and spectral slopes. Absolute level features are excluded because calibration differs between recorders. (ii) A CNN on four channels (level minus window median, level minus per-band minimum, log energy fraction per cell, missing mask) with 2-D convolutions over minute $\times$ band followed by dilated temporal convolutions and mean/max pooling; it is trained on freshly generated mixtures every epoch so it cannot memorise backgrounds; test-time augmentation averages a time-reversed copy. Predictions are clipped to $[0,1]$; \texttt{score\_added\_vessel} reuses the share. \texttt{Test.csv} is used for inference only.
+
+\section*{Evidence and map}
+\textbf{Held-out stations.} Five folds hold out whole stations (1; 5+9; 10+13; 2+6; 3+4+7); VTUAD clips are also split by hull. Table~1 reports synthetic held-out RMSE for the smooth-passage simulator (200{,}000 windows, $p_0=0.5$).
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lcccccc}\toprule
+Model (features) & all & st.\,1 & 5+9 & 10+13 & 2+6 & 3+4+7\\\midrule
+Constant 0.1 & 0.255 & & & & & \\
+Received-energy baseline (55 floor-share features) & 0.176 & & & & & \\
+LightGBM, no temporal features & 0.174 & & & & & \\
+LightGBM, no spectral features & 0.136 & & & & & \\
+LightGBM, all 302 features & 0.138 & 0.140 & 0.185 & 0.150 & 0.103 & 0.112\\\bottomrule
+\end{tabular}
+\caption{Held-out-station RMSE on synthetic mixtures (lower is better). Temporal structure carries most of the signal; per-band spectral quantiles add nothing across stations.}
+\end{table}
+
+\textbf{Controls and ablations.} Absolute level features are excluded throughout. Removing the per-minute dynamics costs 0.036 RMSE, almost as much as reducing the model to floor-based energy shares; removing spectral quantiles slightly helps, which we read as station-specific spectra not transferring.
+
+\textbf{Simulator choice on the leaderboard.} Table~2 compares submissions (public leaderboard, 30\% of test). How recorded clips are used matters more than whether they are used: single short clips labelled by window energy transfer worst, stitched multi-clip passages labelled by per-minute share transfer best.
+
+\begin{table}[h]\centering\footnotesize
+\begin{tabular}{p{2.5cm}p{5.4cm}ccc}\toprule
+Submission & Training simulator / label & implied $\mathbb{E}[(s-0.1)^2]$ & test mean & public\\\midrule
+Constant 0.1 & -- & 0.061 (benchmark) & 0.100 & 0.754\\
+sub02 (GBM) & smooth parametric passages, energy share & 0.065 & 0.113 & 0.787\\
+sub07 (CNN+GBM) & single VTUAD clips, energy share & 0.064 & 0.318 & 0.696\\
+sub12 (CNN+GBM) & stitched VTUAD passages, 1--3 per window, per-minute share & 0.066 & 0.163 & 0.803\\
+sub11 (blend) & 0.75 sub02 + 0.25 sub07 (weight from the two scores above) & -- & 0.164 & 0.807\\
+sub16 (stack) & sub11 and sub12 with weights extrapolated from public scores & -- & 0.192 & 0.802\\
+sub14 (blend) & 0.6 sub11 + 0.4 sub12 (interpolation between two families) & -- & 0.164 & 0.810\\\bottomrule
+\end{tabular}
+\caption{Leaderboard comparison (public 30\%). Weights of sub11 and sub16 were derived from public scores and are reported as such; sub16 shows that extrapolating such weights fails (predicted 0.817 from the earlier scores, observed 0.802), so our final selections use fixed, simple averages.}
+\end{table}
+
+\begin{figure}[H]\centering\includegraphics[width=0.92\linewidth]{figures/burstiness.pdf}
+\caption{Within-window temporal variability of the 3.2~kHz band. Test windows (blue) are far burstier than the released archive (orange); the v9 training mixtures (aqua) cover the test range, single-clip and smooth-passage mixtures do not.}\label{fig:burst}\end{figure}
+
+\textbf{Why single clips fail: test windows are bursty.} Fixed per-window statistics (Figure~\ref{fig:burst}) show that test windows are much more variable in time than the released archive: the median temporal standard deviation of the 3.2~kHz band is 7.0~dB in test versus 0.6~dB in the pool (90th percentile 3.5~dB), and 77\% of test windows contain at least one run of minutes 6~dB above the window's 20th percentile, often two to four short runs. A model trained on single 2--5 minute VTUAD clips with an energy label reads every such burst as a large added share (its predictions correlate 0.58 with broadband range in test, mean 0.32), although its training labels matched the benchmark spread (0.064), whereas the smooth-passage model is insensitive to them (correlation 0.01) and scores better. Under a per-minute label a short burst counts only for the minutes it occupies, so a model trained on stitched, multiply placed clips can respond to bursts without overshooting; matching its gain prior to the benchmark-implied spread (0.066) gives a test mean of 0.16 and the best single-family score. The two leaderboard scores place the truth about a quarter of the way from sub02 towards sub07 along their difference, i.e.\ bursts carry some, but much less, added energy than the clip model assumes. This inspection uses test inputs only as fixed summary statistics; nothing is fitted to them. The same shift explains a negative result: a CNN trained on smooth passages, which matches LightGBM on held-out stations, predicts almost nothing on test (mean 0.010), so for that simulator we keep LightGBM alone; seed-bagging three smooth-passage LightGBMs (test correlations 0.75--0.94) reduces variance further.
+
+\textbf{Acoustic evidence on real windows.} Figure~\ref{fig:real} shows unmodified South African windows scored by the fold model that never saw their station (v9 per-minute LightGBM). High scores go to windows with a broadband rise lasting several minutes, the signature of a passage; but the top example (Richards Bay, 1.00) is a single level step at minute 9 across the low bands, which may be a passing ship or a change of recorder state, and the third has a missing minute. Low scores go to stationary windows, including loud ones (bottom middle, a 110~dB low-frequency floor), so the model does not respond to level alone. Because no ground truth exists for these windows, they illustrate behaviour, not accuracy.
+
+\begin{figure}[H]\centering\includegraphics[width=0.95\linewidth]{figures/real_examples.pdf}
+\caption{Unmodified held-out-station windows (minute $\times$ band, export dB) with the highest (top) and lowest (bottom) predicted share. Colour scales differ per panel; white is a missing minute.}\label{fig:real}\end{figure}
+
+\textbf{Map.} Figure~\ref{fig:map} maps the mean predicted share on unmodified windows per station (up to 3{,}000 non-overlapping windows each, held-out-station models, 95\% intervals from a bootstrap over recording days, since windows within a day are not independent). It is a relative proxy of vessel-like added energy under our simulator, not calibrated vessel pressure, and coordinates in \texttt{stations.csv} are approximate. St Francis stands out (mean 0.21, 48\% of windows above 0.2); the other stations sit between 0.02 and 0.07. Short deployments (Sea Point, 3 days; Riy Banks, 14 days) have narrow intervals only because few days were sampled; their estimates are the least representative. Leaderboard results are on synthetic mixtures and are reported as such.
+
+\begin{figure}[H]\centering\includegraphics[width=\linewidth]{figures/map_station_proxy.pdf}
+\caption{Relative vessel-energy proxy per station: map (left; colour = mean predicted share, size = share of windows above 0.2) and means with 95\% day-block bootstrap intervals (right; recording days in brackets).}\label{fig:map}\end{figure}
+
+\textbf{What the models look at.} LightGBM gain importances differ by simulator in a way that matches the acoustics. The smooth-passage model relies on temporal smoothness and co-movement: lag-1 autocorrelation of the mid and high band groups, correlation of individual bands with the broadband series (a passing ship raises many bands together) and range-over-largest-jump ratios that separate gradual rises from steps. The v9 model relies most on upper quantiles of the 1.0--3.2~kHz bands relative to the window median, i.e.\ how far the loudest minutes rise above the window's typical spectrum, plus the same band--broadband correlations. Both use the floor-based energy share only as one feature among many; on its own it is the weakest learned baseline in Table~1.
+
+\section*{Interpretation and limitations}
+Labels exist only for controlled additions, so the model estimates added energy under the simulator's assumptions; on real data it responds to any vessel-like transient and cannot establish vessel identity or ship-only energy. The dB values are uncalibrated and recorder responses differ, so we avoid absolute levels and claim no physical pressure. Timestamps are on an unverified export clock, so we make no AIS attribution. Real windows predicted near zero are not confirmed negatives. Independent evidence (timestamped port logs or satellite imagery aligned with acoustic events) would be needed to attribute events to vessels.
+
+\section*{Reproducibility}
+Code: \texttt{simulation\_solution/} (bg\_pool.py, vtuad\_convert.py, build\_refs.py, vn.py, synth.py, train\_gbm.py, train\_nn\_online.py, predict.py, analysis\_real.py, make\_figures.py). Python 3.13, NumPy 2.5, pandas 3.0, PyArrow 26, SciPy 1.18, LightGBM 4.7.0, PyTorch 2.15 (CPU), Matplotlib 3.11 (\texttt{requirements.txt}). Every random source is seeded: synthetic sets by their file seed, LightGBM \texttt{seed=0}, the CNN \texttt{-{}-seed 0}. \texttt{run\_pipeline.sh} runs everything end to end; on 4 CPU cores a 50{,}000-window synthetic set takes about 15~s, a five-fold LightGBM about 8~minutes and a 6-epoch CNN about 14~minutes. \texttt{predict.py} reproduces a submission from saved models in under a minute (sub02 reproduced exactly). The original sub02 simulator code was overwritten during development; its \texttt{-{}-smooth\_only} re-implementation gives test predictions correlated 0.94 with sub02 and the same held-out RMSE (0.138 vs 0.136).
+
+\section*{References}
+\small
+VTUAD v1.3.2, Yuan et al., doi:10.5281/zenodo.23037895 (CC BY 4.0). Ocean Networks Canada, Oceans 3.0, doi:10.17616/R3RW43. South African Underwater Radiated Noise consortium data, used under the challenge terms. Hashemi et al.\ (2026), UniqueShip, arXiv:2609.13659.
+
+\end{document}

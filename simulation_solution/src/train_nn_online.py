@@ -9,10 +9,12 @@ import torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vn
 from nnlib import prep, Net, predict
+WORK = os.environ.get('VESSEL_WORK', '/tmp/work')  # caches, models and predictions
+DATA = os.environ.get('VESSEL_DATA', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'data'))  # competition files
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--tag', required=True); ap.add_argument('--test', default=None)
-ap.add_argument('--pool', default='/tmp/work/cache/bg_pool.npz')
+ap.add_argument('--pool', default=f'{WORK}/cache/bg_pool.npz')
 ap.add_argument('--epochs', type=int, default=8); ap.add_argument('--epoch_size', type=int, default=150000)
 ap.add_argument('--folds', default='0,1'); ap.add_argument('--full', action='store_true'); ap.add_argument('--seed', type=int, default=0)
 ap.add_argument('--p_zero', type=float, default=0.5); ap.add_argument('--lo', type=float, default=-30); ap.add_argument('--hi', type=float, default=10)
@@ -70,7 +72,7 @@ def fit(train_st, k, Xva=None, yva=None):
     return m
 
 
-os.makedirs('/tmp/work/preds', exist_ok=True); os.makedirs('/tmp/work/models', exist_ok=True)
+os.makedirs(f'{WORK}/preds', exist_ok=True); os.makedirs(f'{WORK}/models', exist_ok=True)
 stations = np.unique(PS); res = {}; models = []
 for k in [int(v) for v in a.folds.split(',') if v != '']:
     va_st = [s for s in stations if fold_of[int(s)] == k]; tr_st = [s for s in stations if fold_of[int(s)] != k]
@@ -79,14 +81,14 @@ for k in [int(v) for v in a.folds.split(',') if v != '']:
     print(f'fold {k} val stations {va_st}', flush=True)
     m = fit(tr_st, k, prep(Xv), yv)
     p = predict(m, prep(Xv)); res[f'fold{k}'] = float(np.sqrt(np.mean((p - yv) ** 2)))
-    torch.save(m.state_dict(), f'/tmp/work/models/{a.tag}_f{k}.pt'); models.append(m)
+    torch.save(m.state_dict(), f'{WORK}/models/{a.tag}_f{k}.pt'); models.append(m)
 print(json.dumps(res))
 if a.full:
     print('full model', flush=True)
-    m = fit(stations, -1); torch.save(m.state_dict(), f'/tmp/work/models/{a.tag}_full.pt'); models = [m]
+    m = fit(stations, -1); torch.save(m.state_dict(), f'{WORK}/models/{a.tag}_full.pt'); models = [m]
 if a.test:
     import pandas as pd
     T = pd.read_csv(a.test, dtype={'ID': str})
     XT = prep(T.drop(columns='ID').to_numpy(np.float32).reshape(-1, 15, 25))
     pt = np.mean([predict(m, XT) for m in models], 0)
-    np.save(f'/tmp/work/preds/{a.tag}_test.npy', pt); print('test pred mean', float(pt.mean()))
+    np.save(f'{WORK}/preds/{a.tag}_test.npy', pt); print('test pred mean', float(pt.mean()))

@@ -1,6 +1,6 @@
 """Build a pool of real South African 15-minute background windows.
 
-Output: /tmp/work/cache/bg_pool.npz with
+Output: $VESSEL_WORK/cache/bg_pool.npz with
   X    float32 (N, 15, 25) band levels in dB, NaN where the minute is missing
   site int16 (N,) numeric station id, rec int16 (N,) recorder index, t0 int64 (N,) start (ns)
 Rules: rows with dur < 55 s are treated as missing; windows need >= 11 valid minutes.
@@ -8,9 +8,11 @@ Windows slide with a 5-minute stride (start or end minute must be valid); at mos
 """
 import glob, os, sys
 import numpy as np, pandas as pd
+WORK = os.environ.get('VESSEL_WORK', '/tmp/work')  # caches, models and predictions
+DATA = os.environ.get('VESSEL_DATA', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'data'))  # competition files
 
-SRC = sys.argv[1] if len(sys.argv) > 1 else '/mnt/user-data/uploads/Underwater Vessel Noise Challenge by the French Embassy in South Africa/South_African_Real_Acoustics/acoustics/'
-OUT = sys.argv[2] if len(sys.argv) > 2 else '/tmp/work/cache/bg_pool.npz'
+SRC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(DATA, 'South_African_Real_Acoustics', 'acoustics')
+OUT = sys.argv[2] if len(sys.argv) > 2 else f'{WORK}/cache/bg_pool.npz'
 BANDS = ['31.6','39.8','50.1','63.1','79.4','100','125.9','158.5','199.5','251.2','316.2','398.1','501.2',
          '631','794.3','1000','1258.9','1584.9','1995.3','2511.9','3162.3','3981.1','5011.9','6309.6','7943.3']
 COLS = ['TOL_' + b for b in BANDS]

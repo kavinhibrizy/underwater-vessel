@@ -6,10 +6,12 @@ import argparse, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vn
+WORK = os.environ.get('VESSEL_WORK', '/tmp/work')  # caches, models and predictions
+DATA = os.environ.get('VESSEL_DATA', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'data'))  # competition files
 
 ap = argparse.ArgumentParser()
 ap.add_argument('out'); ap.add_argument('n', type=int); ap.add_argument('seed', type=int)
-ap.add_argument('--pool', default='/tmp/work/cache/bg_pool.npz')
+ap.add_argument('--pool', default=f'{WORK}/cache/bg_pool.npz')
 ap.add_argument('--refs', default=None, help='npz with recorded passage minute series (object array "refs", "group")')
 ap.add_argument('--p_param', type=float, default=1.0, help='share of additions from the parametric simulator')
 ap.add_argument('--p_zero', type=float, default=0.35)

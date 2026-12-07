@@ -12,10 +12,12 @@ import argparse, glob, os, sys
 import numpy as np, pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vn
+WORK = os.environ.get('VESSEL_WORK', '/tmp/work')  # caches, models and predictions
+DATA = os.environ.get('VESSEL_DATA', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'data'))  # competition files
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--test', required=True); ap.add_argument('--sample', required=True); ap.add_argument('--out', required=True)
-ap.add_argument('--models', default='/tmp/work/models')
+ap.add_argument('--models', default=f'{WORK}/models')
 ap.add_argument('--gbm', action='append', default=[]); ap.add_argument('--nn', action='append', default=[])
 ap.add_argument('--save_npy', default=None)
 a = ap.parse_args()

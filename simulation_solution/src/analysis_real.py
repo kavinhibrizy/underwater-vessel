@@ -10,11 +10,13 @@ import vn
 import lightgbm as lgb
 import matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+WORK = os.environ.get('VESSEL_WORK', '/tmp/work')  # caches, models and predictions
+DATA = os.environ.get('VESSEL_DATA', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'data'))  # competition files
 
 ap = argparse.ArgumentParser()
 ap.add_argument('tag'); ap.add_argument('outdir'); ap.add_argument('--per_station', type=int, default=3000)
-ap.add_argument('--pool', default='/tmp/work/cache/bg_pool.npz')
-ap.add_argument('--stations_csv', default='/mnt/user-data/uploads/Underwater Vessel Noise Challenge by the French Embassy in South Africa/South_African_Real_Acoustics/stations.csv')
+ap.add_argument('--pool', default=f'{WORK}/cache/bg_pool.npz')
+ap.add_argument('--stations_csv', default=os.path.join(DATA, 'South_African_Real_Acoustics', 'stations.csv'))
 ap.add_argument('--drop', default='median_db,level_mean_db')
 a = ap.parse_args()
 os.makedirs(a.outdir, exist_ok=True)
@@ -28,7 +30,7 @@ for s in np.unique(site):
     idx = idx[np.argsort(t0[idx])][::3]
     idx = np.sort(rng.choice(idx, min(a.per_station, len(idx)), replace=False))
     F, names = vn.features(X[idx]); keep = [i for i, n in enumerate(names) if n not in a.drop.split(',')]
-    m = lgb.Booster(model_file=f'/tmp/work/models/{a.tag}_f{fold_of[int(s)]}.txt')
+    m = lgb.Booster(model_file=f'{WORK}/models/{a.tag}_f{fold_of[int(s)]}.txt')
     p = np.clip(m.predict(F[:, keep]), 0, 1)
     phys = np.clip(F[:, names.index('phys_share_q20')], 0, 1)
     unit = 10**9 if t0.max() > 1e15 else 10**3  # ns or ms

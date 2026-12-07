@@ -1,13 +1,3 @@
 __pycache__/
 *.pyc
-# competition data and derived arrays are not redistributed
-*.csv
-!writeup/figures/*.csv
-*.parquet
-*.npz
-*.npy
-*.zip
-*.wav
-work/
-models/
-submissions/
+out/
