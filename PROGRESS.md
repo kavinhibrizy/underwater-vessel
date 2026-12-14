@@ -106,3 +106,22 @@ Pick two that fail differently:
 Done: method, held-out evaluation, ablations, leaderboard table, burstiness analysis, real-data examples, station
 map with day-block bootstrap intervals, interpretability, limitations, reproducibility.
 To do: final scores and final selection, any new model, last proofread.
+
+## 8. V2 Multi-Regime Ensemble (`sub_v2_ensemble.csv`)
+
+Consolidated readable notebook: [`notebooks/v2_ensemble_solution.ipynb`](notebooks/v2_ensemble_solution.ipynb) (mirrors the modular scripts in `simulation_solution/src/`). Final submission file: `submissions/sub_v2_ensemble.csv` (`1500` rows, `mean=0.1573`, `std=0.0890`, `min=0.005989`, `max=0.565231`).
+
+### Key Upgrades
+- **Clean Background Pool (`src/bg_pool_clean.py`):** Excludes `MinRes_ERROR` corrupt frames (Richards Bay), impossible `>160 dB` sensor spikes (Bird Island), and multi-hour duty-cycle gap stitches (`206,651 x 15 x 25`).
+- **Multi-Regime Simulator (`src/sim_v2.py`):** `70%` bell-CPA VTUAD passages (`2–5 min`), `15%` stitched VTUAD, `15%` smooth whole-window CPA, `m01/m15` missingness, and `14%` downward sensor dropout augmentation.
+- **537 Calibration-Invariant Features (`src/features_v2.py`):** Asymmetric `Q10..Q50` floors, MCRA tracking, 2D SVD & rank-1 separation, burst run/Lorenz-Gini dynamics, plus leak-free per-fold NMF + VTUAD cosine matches (`+20 dB` shift invariant, `max_diff = 0.000e+00`).
+- **Propensity-Balanced Nested Convex Blend (`src/stack_and_submit_v2.py`):** Inverse-propensity weighting (`5.0` on `src >= 0`) across 8 strictly 5-fold station+hull held-out models:
+  - **Balanced OOF Score:** **`0.90613`** (`RMSE = 0.09387`), **Raw OOF Score:** `0.89179` (`RMSE = 0.10821`), **AUC:** `0.8847`
+  - **Weights:** `AcousticTransformer (0.4063)`, `XGBoost (0.1796)`, `TabResNet (0.1405)`, `LightGBM (0.1351)`, `SpecResBiGRU (0.0963)`, `Smooth-LightGBM (0.0422)`, `CatBoost (0.0000)`, `LightGBM-ET (0.0000)`
+  - **Held-out Stress Audit:** `Real SA Zeros (N=8501) RMSE = 0.11024 (frac>0.2 = 0.0758)`, `Dropout = 0.93450`, `Smooth = 0.87951`, `v9 = 0.89735`
+
+### V2 Files (`simulation_solution/src/`, `notebooks/`, `submissions/`)
+- `bg_pool_clean.py`, `sim_v2.py`, `features_v2.py`, `prepare_v2_data.py`, `train_gbdt_v2.py`, `train_smooth_expert_v2.py`, `nn_v2.py`, `train_nn_v2.py`, `train_nn_online_v2.py`, `stack_and_submit_v2.py`
+- `notebooks/v2_ensemble_solution.ipynb` (unified readable notebook)
+- `submissions/sub_v2_ensemble.csv` (and `simulation_solution/out/sub_v2_ensemble.csv`)
+
